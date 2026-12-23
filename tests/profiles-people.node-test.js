@@ -134,7 +134,7 @@ const suite = () => ({
     const seen = ok(await getProfile(ann.id, { viewer: bob.id }), 'a public profile');
     expect(seen.bio === 'Hello\nthere' && seen.displayName === 'Annie' && seen.you === false, 'the bio and name');
     expect(seen.visibility === 'public' && seen.discoverable === false && seen.contactPolicy === 'everyone', 'the effective choices');
-    expect(!('friendCount' in seen), 'no friend count with no friends part');
+    expect(seen.friendCount === 0, 'the friends part counts friends, and ann has none');
     expect(!JSON.stringify(seen).includes('@test.local') && !('guestSessionId' in seen), 'no email, no token');
     expect(ok(await getProfile(ann.id, { viewer: ann.id }), 'own').you === true, 'your own says so');
 

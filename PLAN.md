@@ -132,12 +132,14 @@ Follow kempo-game's hooks exactly: write through `tx`, handle the account alread
 
 ### Tables (`server/db/schema/friends.js`)
 
-- `kempoFriendship`: `id` pk, `userLow`, `userHigh` (the two user ids in sorted order, so a pair is one row), `status` ('pending'|'accepted'), `requestedBy`, `createdAt`, `respondedAt`. Unique on (`userLow`,`userHigh`). Index each side.
+- `kempoFriendship`: `id` pk, `userLow`, `userHigh` (the two user ids in sorted order, so a pair is one row), `status` ('pending'|'accepted'|'declined'), `requestedBy`, `createdAt`, `respondedAt`. Unique on (`userLow`,`userHigh`). Index each side. `declined` is how "declining is silent, and may be re-sent after a day" is remembered: the row is never shown to the person who declined and looks pending to the requester.
 - `kempoBlock`: `id` pk, `blockerId`, `blockedId`, `createdAt`. Unique on (`blockerId`,`blockedId`).
+- `kempoFriendRequestLog`: `id` pk, `senderId`, `createdAt`. One row per request sent, kept two days, so `friend_requests_per_day` is not escaped by cancelling and asking again.
 
 ### Rules
 
 - Only signed-in users (guests: 403). Both users must exist. No requests to yourself. `friends_enabled` off makes every route 403 "Friends are turned off".
+- `canContact` applies the target's `contactPolicy` to every `kind` **except `'friend-request'`** (a person who takes contact from friends only could otherwise never be asked to be one); blocks and the `profiles:before_contact` hook still apply to it. `isBlocked`, `areFriends` and `friendCount` read what is stored even when `friends_enabled` is off (only writes and routes are 403), so switching the feature off never lifts a block. `listFriends` `status` is `accepted` (default), `incoming` or `outgoing`; `relationOf({ userId, personId })` answers the profile page buttons.
 - A request is refused when either has blocked the other (answer **404-like** to the blocked sender: "That person cannot be found", never "you are blocked"), when `friend_requests_per_day` or `max_friends` would be exceeded, when `canContact(kind:'friend-request')` denies, or when one already exists (409). A request to someone who already requested you **accepts** it.
 - Accept, decline, cancel, remove. Declining is silent to the requester (they just see it never accepted); a declined request may be re-sent after a day.
 - Blocking removes the friendship and any pending request between the two, and is one-directional in storage but two-directional in effect (`isBlocked` is true either way; `canContact` denies both ways; search, profile pages and cards hide each from the other). Unblocking does not restore the friendship.
@@ -213,6 +215,18 @@ Built and tested in Part A (`docs/profiles.md` is the reference; this is what th
 - **Admin nav.** Part A's nav entry uses `group="Profiles"`; Part C's `admin/nav-profile-groups.global.html` should use the same group so the two form one menu.
 - **Locations on the profile page** (for Part B's Add friend / Block buttons): `profile-view-scripts`, `profile-view-actions`, `profile-view-extra`. The contributed element sets `slot="actions"` or `slot="extra"` itself and finds the person with `closest('k-profile-view')` (`.personId`, `.profile`).
 - **Harness API** is documented at the top of `tests/helpers/harness.js`.
+
+## What Part C decided (profile groups)
+
+Built and tested in Part C (`docs/profile-groups.md` is the reference).
+
+- **A third table**, `kempoProfileGroupOldSlug`, holds the addresses a profile group left, so an old link still finds it and nobody else can take the address. `kempoProfileGroupMember` has an extra `joinedAt` column: it is what "longest-standing" means when ownership has to move.
+- **`profile-groups:admin` stands in for `view`, `edit`, `members:manage` and `delete`** (not `create` or `join`) as well as overriding the role, so the Moderators user group can act everywhere. It never removes or bans an owner.
+- **The SDK checks both the permission and the role.** Routes only say who is asking (guest 403, nobody 401). A profile group is named by its id or its address in every SDK function and route (`{ref}`), so a route cannot tell a secret profile group from a missing one before the SDK has checked the permission.
+- **A site permission is checked before the profile group is looked up**, so a person without it is told 403 for every profile group alike. A person with it is told 404 for a secret one they are not in.
+- **Settings**: moderators change name and description; address, visibility and join policy are the owner's. Inviting is the only way to "add" a person. Handing over counts against the new owner's `profile_groups_max_owned`.
+- **Seams to Part B** (`server/utils/profile-groups/friends.js`, all dynamic, all optional): `canContact` with kind `profile-group-invite`, and `listFriends` for "invite a friend". Part B's `listFriends({ userId, status: 'accepted', limit, offset })` must answer a list of cards (a `{ friends }` or `{ people }` wrapper is tolerated).
+- Two events beyond the plan: `profile-groups:updated` and `profile-groups:member_unbanned`.
 
 ## Testing and quality bar
 

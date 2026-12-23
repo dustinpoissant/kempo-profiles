@@ -1,0 +1,94 @@
+<!--
+locked: true
+require-permissions: kempo-profiles:admin:view
+-->
+<page title="Profile Groups - Admin">
+<content>
+  <script type="module" src="/kempo-ui/components/Icon.js"></script>
+  <script type="module" src="/kempo-ui/components/Table.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcOpen.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcFirstPage.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcPrevPage.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcNextPage.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcLastPage.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcPageSelect.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcPageSize.js"></script>
+  <script type="module" src="/admin/extension/kempo-profiles/profile-groups/components/ProfileGroupDelete.js"></script>
+
+  <div class="p">
+    <h1>Profile groups</h1>
+    <p class="tc-muted">
+      Every profile group on the site, secret ones included. A profile group is a community of people with its own page, members and
+      roles: it is not one of kempo's user groups, which hold permissions. Deleting one removes everyone from it and cannot be undone.
+    </p>
+
+    <form id="search" class="mb">
+      <label class="d-b mbq" for="query">Search
+        <small class="d-b tc-muted">By name, address or description.</small>
+      </label>
+      <input id="query" class="full mb" type="search" autocomplete="off">
+      <button class="primary" type="submit"><k-icon name="search"></k-icon> Search</button>
+    </form>
+
+    <p id="status" class="tc-muted">Loading...</p>
+    <k-table id="profile-groups" hidden enable-pages page-size="25" placeholder="There are no profile groups yet." filtered-placeholder="No profile groups match.">
+      <kc-tc-open slot="after"></kc-tc-open>
+      <k-profile-group-delete slot="after" hidden></k-profile-group-delete>
+    </k-table>
+  </div>
+
+  <script type="module">
+    import Toast from '/kempo-ui/components/Toast.js';
+    import Dialog from '/kempo-ui/components/Dialog.js';
+    import { adminListProfileGroups, adminDeleteProfileGroup } from '/profile/profile-groups-sdk.js';
+
+    const status = document.getElementById('status');
+    const table = document.getElementById('profile-groups');
+    const query = document.getElementById('query');
+    let canDelete = false;
+
+    const fields = [
+      { name: 'name', label: 'Name', editable: false },
+      { name: 'slug', label: 'Address', size: 200, editable: false },
+      { name: 'visibility', label: 'Who can see it', size: 140, editable: false },
+      { name: 'joinPolicy', label: 'How people join', size: 150, editable: false, calculator: profileGroup => ({ open: 'Anyone', request: 'Approval', invite: 'Invitation' })[profileGroup.joinPolicy] },
+      { name: 'memberCount', label: 'Members', size: 100, editable: false },
+      { name: 'ownerName', label: 'Owner', editable: false },
+      { name: 'createdAt', label: 'Created', size: 190, editable: false, calculator: profileGroup => new Date(profileGroup.createdAt).toLocaleString() },
+    ];
+
+    const load = async () => {
+      const [error, data] = await adminListProfileGroups({ query: query.value.trim(), limit: 100 });
+      if(error){
+        status.textContent = error.code === 403 ? 'You need the admin:view permission to see this.' : error.msg;
+        table.hidden = true;
+        return;
+      }
+      canDelete = data.canDelete;
+      for(const control of table.querySelectorAll('k-profile-group-delete')) control.hidden = !canDelete;
+      table.setData({ records: data.profileGroups.map(profileGroup => ({ ...profileGroup, _url: `/profile/groups/${encodeURIComponent(profileGroup.slug)}` })), fields });
+      table.hidden = !data.profileGroups.length;
+      status.textContent = data.profileGroups.length
+        ? (data.total > data.profileGroups.length ? `Showing ${data.profileGroups.length} of ${data.total} profile groups. Search to narrow them down.` : `${data.total} ${data.total === 1 ? 'profile group' : 'profile groups'}.`)
+        : (query.value.trim() ? 'No profile groups match that search.' : 'There are no profile groups yet.');
+    };
+
+    document.getElementById('search').addEventListener('submit', (event) => {
+      event.preventDefault();
+      load();
+    });
+
+    table.addEventListener('profileGroupDelete', ({ detail: { record } }) => {
+      Dialog.confirm(`Delete ${record.name}? ${record.memberCount} ${record.memberCount === 1 ? 'person is' : 'people are'} removed from it, and it cannot be undone.`, async (yes) => {
+        if(!yes) return;
+        const [error] = await adminDeleteProfileGroup(record.id);
+        if(error) return Toast.error(error.msg);
+        Toast.success('Profile group deleted');
+        await load();
+      }, { title: 'Delete profile group' });
+    });
+
+    await load();
+  </script>
+</content>
+</page>

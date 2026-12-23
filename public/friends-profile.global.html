@@ -1,0 +1,10 @@
+<!--
+  What the friends part adds to a person's profile page (/profile/u/<username>): the Add friend, Accept, Cancel and Block buttons.
+  The element goes in the profile view's `actions` slot and names the slot itself; its script goes in the page's scripts location.
+-->
+<content id="kempo-profiles-friends-scripts" name="Friend buttons: script" owner="kempo-profiles" enabled="true" locked="true" location="profile-view-scripts" priority="10">
+<script type="module" src="/profile/components/FriendActions.js"></script>
+</content>
+<content id="kempo-profiles-friends-actions" name="Friend buttons" owner="kempo-profiles" enabled="true" locked="true" location="profile-view-actions" priority="10">
+<k-friend-actions slot="actions"></k-friend-actions>
+</content>
