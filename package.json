@@ -1,6 +1,6 @@
 {
   "name": "kempo-profiles",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "People for kempo: a unique username, a display name, an avatar, public profiles, friends and blocks, and profile groups, with an SDK other extensions (chat, games) use to show and reach people",
   "license": "MIT",
   "author": "Dustin Poissant <dustinpoissant@gmail.com>",
