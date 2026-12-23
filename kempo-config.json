@@ -1,0 +1,262 @@
+{
+  "docs": "https://github.com/dustinpoissant/kempo-profiles#readme",
+  "git": "https://github.com/dustinpoissant/kempo-profiles",
+  "public-scope": "profile",
+  "schema": "./server/db/schema.js",
+  "hooks": {
+    "guest:merged": "./hooks/guest-merged.js",
+    "guest:expired": "./hooks/guest-expired.js"
+  },
+  "permissions": [
+    {
+      "name": "kempo-profiles:profile:view",
+      "description": "Open other people's profile pages and read their profiles (each profile's own visibility still applies)"
+    },
+    {
+      "name": "kempo-profiles:profile:edit",
+      "description": "Edit your own display name, bio, avatar and privacy choices"
+    },
+    {
+      "name": "kempo-profiles:username:set",
+      "description": "Choose or change your own username"
+    },
+    {
+      "name": "kempo-profiles:people:search",
+      "description": "Search for people by username or display name (only people who chose to be found)"
+    },
+    {
+      "name": "kempo-profiles:friends:request",
+      "description": "Send friend requests"
+    },
+    {
+      "name": "kempo-profiles:friends:manage",
+      "description": "Accept, decline, cancel and remove your own friendships, and see your friends"
+    },
+    {
+      "name": "kempo-profiles:blocks:manage",
+      "description": "Block and unblock people"
+    },
+    {
+      "name": "kempo-profiles:profile-groups:view",
+      "description": "See public profile groups, and the ones you belong to"
+    },
+    {
+      "name": "kempo-profiles:profile-groups:join",
+      "description": "Join profile groups, ask to join them, accept invitations and leave"
+    },
+    {
+      "name": "kempo-profiles:profile-groups:create",
+      "description": "Create a profile group, and become its owner"
+    },
+    {
+      "name": "kempo-profiles:profile-groups:edit",
+      "description": "Change the settings of a profile group you own or moderate"
+    },
+    {
+      "name": "kempo-profiles:profile-groups:members:manage",
+      "description": "Add, invite, remove and ban members, approve requests and set roles in a profile group you own or moderate"
+    },
+    {
+      "name": "kempo-profiles:profile-groups:delete",
+      "description": "Delete a profile group you own"
+    },
+    {
+      "name": "kempo-profiles:profile-groups:admin",
+      "description": "Do all of the above in ANY profile group, whatever your role in it"
+    },
+    {
+      "name": "kempo-profiles:admin:view",
+      "description": "See the profiles and profile groups screens in the admin"
+    },
+    {
+      "name": "kempo-profiles:admin:profiles:edit",
+      "description": "Force a rename, clear a display name, bio or avatar, and release a username"
+    }
+  ],
+  "settings": [
+    {
+      "name": "guest_display_names",
+      "value": "true",
+      "type": "boolean",
+      "description": "Let guests (visitors who have not logged in) choose a display name. It moves to their account if they log in"
+    },
+    {
+      "name": "default_visibility",
+      "value": "public",
+      "type": "string",
+      "description": "Who can open a profile page when its owner has not chosen: public (anyone allowed to view profiles), friends (friends only) or private (only the owner)"
+    },
+    {
+      "name": "discoverable_by_default",
+      "value": "false",
+      "type": "boolean",
+      "description": "Whether people can be found by searching for their username until they choose"
+    },
+    {
+      "name": "contact_policy_default",
+      "value": "everyone",
+      "type": "string",
+      "description": "Who may start a conversation or game with a person until they choose: everyone, friends or nobody"
+    },
+    {
+      "name": "friends_enabled",
+      "value": "true",
+      "type": "boolean",
+      "description": "Friend requests, friends and blocks"
+    },
+    {
+      "name": "profile_groups_enabled",
+      "value": "true",
+      "type": "boolean",
+      "description": "Profile groups"
+    },
+    {
+      "name": "username_min_length",
+      "value": "3",
+      "type": "number",
+      "description": "The shortest username"
+    },
+    {
+      "name": "username_max_length",
+      "value": "20",
+      "type": "number",
+      "description": "The longest username"
+    },
+    {
+      "name": "username_change_cooldown_days",
+      "value": "30",
+      "type": "number",
+      "description": "Days someone must wait between changing their username. 0 means no wait"
+    },
+    {
+      "name": "username_hold_days",
+      "value": "90",
+      "type": "number",
+      "description": "Days a username nobody uses any more stays unavailable, so nobody can pose as its last owner. 0 releases it at once"
+    },
+    {
+      "name": "reserved_usernames",
+      "value": "[\"admin\",\"administrator\",\"root\",\"system\",\"support\",\"help\",\"moderator\",\"mod\",\"staff\",\"kempo\",\"profile\",\"profiles\",\"u\",\"api\",\"me\",\"you\",\"guest\",\"user\",\"null\",\"undefined\"]",
+      "type": "json",
+      "description": "Usernames nobody may choose (compared in lower case). Whole words only; a username that starts with user followed by digits is how automatic usernames look and is allowed"
+    },
+    {
+      "name": "display_name_max_length",
+      "value": "30",
+      "type": "number",
+      "description": "The longest display name"
+    },
+    {
+      "name": "bio_max_length",
+      "value": "300",
+      "type": "number",
+      "description": "The longest bio"
+    },
+    {
+      "name": "avatar_max_bytes",
+      "value": "204800",
+      "type": "number",
+      "description": "The largest uploaded avatar, after the browser has cropped and shrunk it"
+    },
+    {
+      "name": "search_results_max",
+      "value": "20",
+      "type": "number",
+      "description": "The most people one search returns"
+    },
+    {
+      "name": "search_per_minute",
+      "value": "30",
+      "type": "number",
+      "description": "Searches one person may make a minute"
+    },
+    {
+      "name": "max_friends",
+      "value": "500",
+      "type": "number",
+      "description": "Friends one person may have. 0 is unlimited"
+    },
+    {
+      "name": "friend_requests_per_day",
+      "value": "30",
+      "type": "number",
+      "description": "Friend requests one person may send in a day. 0 is unlimited"
+    },
+    {
+      "name": "profile_groups_max_owned",
+      "value": "10",
+      "type": "number",
+      "description": "Profile groups one person may own. 0 is unlimited"
+    },
+    {
+      "name": "profile_groups_max_joined",
+      "value": "50",
+      "type": "number",
+      "description": "Profile groups one person may belong to. 0 is unlimited"
+    },
+    {
+      "name": "profile_groups_max_members",
+      "value": "500",
+      "type": "number",
+      "description": "Members one profile group may have. 0 is unlimited"
+    }
+  ],
+  "groups": [
+    {
+      "name": "kempo-profiles:Members",
+      "description": "Everyone who has a profile: see and edit their own, find people, and use friends, blocks and profile groups. Installing gives these permissions to system:Users the first time",
+      "permissions": [
+        "kempo-profiles:profile:view",
+        "kempo-profiles:profile:edit",
+        "kempo-profiles:username:set",
+        "kempo-profiles:people:search",
+        "kempo-profiles:friends:request",
+        "kempo-profiles:friends:manage",
+        "kempo-profiles:blocks:manage",
+        "kempo-profiles:profile-groups:view",
+        "kempo-profiles:profile-groups:join"
+      ]
+    },
+    {
+      "name": "kempo-profiles:Group Creators",
+      "description": "May create profile groups and manage the ones they own. Not given to anyone by default: add system:Users to it to let everybody",
+      "permissions": [
+        "kempo-profiles:profile-groups:create",
+        "kempo-profiles:profile-groups:edit",
+        "kempo-profiles:profile-groups:members:manage",
+        "kempo-profiles:profile-groups:delete"
+      ]
+    },
+    {
+      "name": "kempo-profiles:Moderators",
+      "description": "See every profile and profile group, fix a profile, and act in any profile group",
+      "permissions": [
+        "kempo-profiles:admin:view",
+        "kempo-profiles:admin:profiles:edit",
+        "kempo-profiles:profile-groups:admin"
+      ]
+    },
+    {
+      "name": "kempo-profiles:Administrators",
+      "description": "Everything this extension has",
+      "permissions": [
+        "kempo-profiles:profile:view",
+        "kempo-profiles:profile:edit",
+        "kempo-profiles:username:set",
+        "kempo-profiles:people:search",
+        "kempo-profiles:friends:request",
+        "kempo-profiles:friends:manage",
+        "kempo-profiles:blocks:manage",
+        "kempo-profiles:profile-groups:view",
+        "kempo-profiles:profile-groups:join",
+        "kempo-profiles:profile-groups:create",
+        "kempo-profiles:profile-groups:edit",
+        "kempo-profiles:profile-groups:members:manage",
+        "kempo-profiles:profile-groups:delete",
+        "kempo-profiles:profile-groups:admin",
+        "kempo-profiles:admin:view",
+        "kempo-profiles:admin:profiles:edit"
+      ]
+    }
+  ]
+}

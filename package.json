@@ -1,0 +1,49 @@
+{
+  "name": "kempo-profiles",
+  "version": "0.0.1",
+  "description": "People for kempo: a unique username, a display name, an avatar, public profiles, friends and blocks, and profile groups, with an SDK other extensions (chat, games) use to show and reach people",
+  "license": "MIT",
+  "author": "Dustin Poissant <dustinpoissant@gmail.com>",
+  "type": "module",
+  "main": "sdk.js",
+  "scripts": {
+    "test": "node scripts/run-tests.js unit kempo-test -n -t 120000",
+    "link:local": "npm install ../kempo ../kempo-server ../kempo-ui --no-save --no-legacy-peer-deps --force"
+  },
+  "exports": {
+    "./install": "./install.js",
+    "./update": "./update.js",
+    "./uninstall": "./uninstall.js",
+    "./sdk": "./sdk.js"
+  },
+  "files": [
+    "admin",
+    "hooks",
+    "public",
+    "server",
+    "!server/db/migrations",
+    "install.js",
+    "update.js",
+    "uninstall.js",
+    "sdk.js",
+    "kempo-config.json"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dustinpoissant/kempo-profiles.git"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.2"
+  },
+  "peerDependencies": {
+    "kempo": ">=4.19.0",
+    "kempo-server": ">=3.5.0",
+    "kempo-ui": ">=1.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.9",
+    "drizzle-kit": "^0.31.10",
+    "kempo-testing-framework": "^1.5.0",
+    "postgres": "^3.4.9"
+  }
+}
