@@ -83,7 +83,7 @@ export default {
       expect(JSON.stringify(DEFAULTS[setting.name]) === JSON.stringify(value), `${setting.name}: declared ${JSON.stringify(value)}, fallback ${JSON.stringify(DEFAULTS[setting.name])}`);
     }
     for(const name of Object.keys(DEFAULTS)) expect(config.settings.some(setting => setting.name === name), `${name} has a fallback but is not declared`);
-    expect(config.settings.length === 21, `the plan says 21 settings, found ${config.settings.length}`);
+    expect(config.settings.length === 22, `the plan says 22 settings, found ${config.settings.length}`);
     pass('settings');
   },
 

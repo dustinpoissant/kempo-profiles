@@ -8,6 +8,7 @@ Kempo itself knows a person by an opaque id, an email address and a `name` that 
 - **Avatars.** A generated picture by default, or an uploaded one. Another extension can add its own kind of avatar (a character builder, say) by declaring an avatar provider; this extension builds none of those.
 - **Guests too.** A visitor who has not logged in can choose a display name (behind a setting, on by default). It moves to their account if they log in. Guests have no username, friends or profile groups.
 - **Public profiles** at `/profile/u/<username>`, with a visibility choice (public, friends, private) and a choice whether to be found by search.
+- **Found through kempo-search.** With [kempo-search](https://github.com/dustinpoissant/kempo-search) installed, a visitor can search for people by username or display name from its search box, results page and `/search-api` (the `person` type), under the same rules as the SDK search. It is optional: kempo-profiles works without it. See [docs/integration.md](docs/integration.md#kempo-search).
 - **Friends and blocks.** Requests with notifications, friends, and blocks that hide each person from the other everywhere. `canContact` answers "may this person start a conversation or a game with that one?", for other extensions to ask.
 - **Profile groups.** Communities of people (public, private or secret; open, request or invite-only to join; owners, moderators and members), like Facebook groups. **They are not kempo's own groups**, which hold permissions: see [Two kinds of groups](#two-kinds-of-groups).
 - **An SDK** that other extensions use to show people (`getPeople`), find them (`findByUsername`, `searchPeople`), and ask about relationships (`areFriends`, `isBlocked`, `canContact`). It ships no user picker; kempo-chat builds its own from these.
@@ -101,16 +102,18 @@ Under Admin, Settings. A setting is read live, so a change takes effect without 
 | `username_change_cooldown_days` | 30 | Wait between renames |
 | `username_hold_days` | 90 | How long a name nobody uses stays unavailable, so nobody can pose as its last owner |
 | `reserved_usernames` | a list | Names nobody may choose |
+| `search_per_minute` | 30 | Searches one person may make a minute through the SDK. 0 is unlimited |
+| `search_hook_per_minute` | 120 | The same through kempo-search, whose search box asks as you type. 0 is unlimited |
 | `max_friends`, `friend_requests_per_day` | 500, 30 | |
 | `profile_groups_max_owned`, `_joined`, `_members` | 10, 50, 500 | |
 
-The rest (lengths, avatar size, search limits) are in [kempo-config.json](kempo-config.json).
+The rest (lengths, avatar size, how many people a search returns) are in [kempo-config.json](kempo-config.json).
 
 ## Hooks
 
 Fired, for other extensions to react to: `profiles:created`, `profiles:updated`, `profiles:username_changed`, `friends:requested`, `friends:accepted`, `friends:removed`, `friends:blocked`, `friends:unblocked`, and `profile-groups:created`, `:updated`, `:deleted`, `:member_joined`, `:member_left`, `:member_removed`, `:member_banned`, `:member_unbanned`, `:role_changed`, `:ownership_changed`, `:invited`, `:requested`. Two are **guards** a hook can refuse by throwing `{ code, msg }`: `profiles:before_contact` and `profile-groups:before_join`.
 
-Consumed: `guest:merged`, `guest:expired` and `user:deleted`.
+Consumed: `guest:merged`, `guest:expired`, `user:deleted`, and kempo-search's `search:query` (to answer searches for people).
 
 ## Documentation
 

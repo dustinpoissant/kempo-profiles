@@ -1,7 +1,7 @@
 import { isGuestId } from 'kempo/server/sdk.js';
 import { readNumber } from '../profiles/settings.js';
 import { getPeople } from '../profiles/people.js';
-import { blockedEitherWay, findFriendship, countFriends, hasBlocked, listFriendIds, listBlockedIds } from './store.js';
+import { blockedEitherWay, blockedAmongIds, friendsAmongIds, findFriendship, countFriends, hasBlocked, listFriendIds, listBlockedIds } from './store.js';
 import { turnedOff, mustBeAccount, NOT_FOUND, mustBeFound } from './guards.js';
 
 /*
@@ -21,6 +21,21 @@ export const isBlocked = async (a, b) => {
 export const areFriends = async (a, b) => {
   if(!usable(a, b) || a === b) return [null, false];
   return [null, (await findFriendship(a, b))?.status === 'accepted'];
+};
+
+/*
+  Which of these people have blocked the person or been blocked by them: [null, ids]. For code that checks a page of people at once
+  (the profiles search) instead of asking `isBlocked` for each. Guests and unknown ids are never in the answer.
+*/
+export const blockedAmong = async (userId, ids) => {
+  if(!usable(userId) || !Array.isArray(ids)) return [null, []];
+  return [null, await blockedAmongIds(userId, [...new Set(ids.filter(id => usable(id) && id !== userId))])];
+};
+
+/* Which of these people are the person's accepted friends: [null, ids]. Like `blockedAmong`. */
+export const friendsAmong = async (userId, ids) => {
+  if(!usable(userId) || !Array.isArray(ids)) return [null, []];
+  return [null, await friendsAmongIds(userId, [...new Set(ids.filter(id => usable(id) && id !== userId))])];
 };
 
 export const friendCount = async (userId) => {

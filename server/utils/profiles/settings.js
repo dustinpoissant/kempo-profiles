@@ -25,6 +25,7 @@ export const DEFAULTS = {
   avatar_max_bytes: 204800,
   search_results_max: 20,
   search_per_minute: 30,
+  search_hook_per_minute: 120,
   max_friends: 500,
   friend_requests_per_day: 30,
   profile_groups_max_owned: 10,
@@ -84,4 +85,5 @@ export const readConfig = async () => ({
   avatarMaxBytes: await readNumber('avatar_max_bytes'),
   searchResultsMax: await readNumber('search_results_max'),
   searchPerMinute: await readNumber('search_per_minute'),
+  searchHookPerMinute: await readNumber('search_hook_per_minute'),
 });

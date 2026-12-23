@@ -63,7 +63,7 @@ if(!answer.allowed) return respond({ code: 403, msg: 'You cannot message this pe
 
 kempo-profiles ships no user picker, only the pieces. Build one from:
 
-- `searchPeople({ query, viewer })`: people who chose to be found, by the start of a username or name. Rate limited per person.
+- `searchPeople({ query, viewer })`: people who chose to be found, by the start of a username or name. Rate limited per person. With kempo-search installed, the same people are found through [its search box and results page](#kempo-search).
 - `listFriends({ userId, status, limit, offset })` (friends part): a person's friends as cards.
 - `findByUsername(username, { viewer })`: an exact lookup of a person who may not be discoverable, which is how "add by username" works.
 
@@ -170,6 +170,46 @@ export const resolve = ({ personId, data, name }) => ({
 | `{ redirect: string }` | A 302 to a path on the site (`/x`, not `//x`) or an `http` or `https` address; anything else is the generated picture |
 
 Anything else, an exception, or a module that cannot be loaded, is the generated picture, and the cause is logged. A person chooses your provider with `setAvatar({ personId, provider: 'your-extension:builder', data })` (or `PUT /profile/api/me/avatar`); `GET /profile/api/avatar-providers` lists it. kempo-profiles builds no avatar editor: the editor is yours, and calls `chooseAvatar(provider, data)` from `/profile/sdk.js`.
+
+## kempo-search
+
+With [kempo-search](https://github.com/dustinpoissant/kempo-search) on the site, people can be searched for through it: its `POST /search-api` endpoint, the **Search results** page builder widget (switch on **People**) and the search box in the menu (`<k-search-nav>`, which asks as someone types). kempo-profiles works the same without it: nothing here loads or needs kempo-search, and it only suggests it (`suggestedPeers`). Nothing outside `hooks/search.js` mentions kempo-search, and that file loads its `scoreText` only when it runs.
+
+kempo-profiles declares one search type and one handler in `kempo-config.json`:
+
+```json
+{ "search_types": [{ "name": "person", "title": "People", "description": "People, by username and display name." }],
+  "hooks": { "search:query": "./hooks/search.js" } }
+```
+
+```
+POST /search-api   { "search": "sam", "types": ["person"], "limit": 10, "offset": 0 }
+```
+
+```json
+{
+  "results": { "person": [ { "score": 0.9, "url": "/profile/u/sam_42", "title": "Sam Smith", "description": "@sam_42", "username": "sam_42", "displayName": "Sam Smith", "avatarUrl": "/profile/api/avatars/…" } ] },
+  "totals": { "person": 1 }
+}
+```
+
+`url` is the person's profile page, `title` the name they are shown by and `description` their username, which is what kempo-search's menu box draws. Nothing else about a person is in a result, and never an email.
+
+**Who is found** is exactly who [`searchPeople`](profiles.md#server-sdk) finds, so a person's own choices and the site's settings mean the same in both places:
+
+- The searcher holds `kempo-profiles:people:search`. This is checked first, from what kempo-search says the visitor holds, before the database is read; a visitor who is not signed in holds what `system:Guests` holds (nothing, until the site grants it). A visitor without it gets no results, which looks the same as nobody being found.
+- Only people who chose to be found (`discoverable`), or whom the site chose for (`discoverable_by_default`).
+- Only people whose profile page the searcher may open: public ones, friends-only ones for a friend, never a private one, and nobody at all for a searcher without `profile:view`.
+- Never the searcher, anyone who has blocked them or been blocked by them (this uses the friends part, and means nothing when it is not there), a guest, a person with no profile yet, or an email: only the username and the display name (or the account name, when there is no display name) are searched.
+- At least 2 and at most 50 characters (a leading `@` is ignored); anything else gets no results and reads nothing.
+
+**What it matches** differs from `searchPeople` in one way: kempo-search's search is a substring search, so the handler matches **any part** of the username or of the name shown, where `searchPeople` matches the start. Scores are on kempo-search's scale (0 to 1; the whole name 1, the start of one 0.9, the start of a word in it 0.8, anywhere in it 0.65), using kempo-search's own `scoreText` when it can be loaded and the same rules written out when it cannot; people who score the same come in username order, so paging is stable. Several words are matched as one phrase.
+
+**Totals and paging.** `totals.person` is the number of people found in all, so a results page can page through a broad display-name search ("john" can find a great many). The handler returns at most `window` (kempo-search's `offset + limit`) of the best, **never more than 500**, so the pages end at 500 people however large the total says. The handler looks through the best 2000 matches before taking out the ones the searcher may not see; when more than 2000 match, the rest are counted in the total as they are, so past that point the total can be a little more than the number the searcher could actually page to.
+
+**Rate limit.** `search_hook_per_minute` (default 120, 0 is unlimited) is how many of these searches one person may make a minute, counted in memory by each server process. It is not `search_per_minute` (30) because kempo-search's menu box searches as someone types, and a few seconds of typing would use that up; the two are separate buckets, so a heavy typist never locks themselves out of the SDK search or the other way round. Searches that are refused for being too short or not permitted do not count. Over the limit, the handler answers with no results (never an error, which kempo-search would log as a failed handler) and logs one line a minute at most. kempo-search does not say who a visitor who is not signed in is, so all of them share one bucket per server process.
+
+Menu box and results page: put **People** in the `types` of the search box (`<k-search-nav types="person">`, or in the Search results widget's list of what to search). A search that names no type uses kempo-search's `default_types`, which is not ours, so people are searched only when asked for.
 
 ## Working with or without it
 

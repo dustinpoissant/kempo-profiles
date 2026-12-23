@@ -62,7 +62,7 @@ Part A (`server/sdk/profiles.js`):
 - `ensureProfile(personId)` -> the profile row. For a user creates `username` = `user` + six random digits (retry with fresh digits on a clash, never fail), no display name (so the account name shows).
 - `getProfile(personId, { viewer })` -> the full profile `{ ...card, bio, visibility, discoverable, contactPolicy, friendCount?, you: bool }`, honouring visibility, blocks and the viewer's permissions. 404 when the viewer may not see it.
 - `findByUsername(username, { viewer })` -> card or 404.
-- `searchPeople({ query, viewer, limit })` -> cards. Only discoverable people, never the viewer's blockers, rate limited per viewer (`search_per_minute`), at most `search_results_max`. Matches username prefix and display name prefix.
+- `searchPeople({ query, viewer, limit })` -> cards. Only discoverable people whose profile page the viewer may open (visibility hides search, as the section on visibility says), never the viewer's blockers, rate limited per viewer (`search_per_minute`), at most `search_results_max`. Matches username prefix and display name prefix.
 - `updateProfile({ personId, displayName, bio, visibility, discoverable, contactPolicy })`, `setUsername({ personId, username })` (validation, reserved words, hold, cooldown, uniqueness case-insensitively; returns 409 with a clear message), `setAvatar({ personId, provider, data })`, `clearAvatar`.
 - `validateUsername(username)` -> `[error, normalised]` (pure, so a form can check as you type; also exposed over HTTP).
 - `listAvatarProviders()`.
@@ -185,7 +185,7 @@ Declared in `kempo-config.json` (already written; read it). Summary:
 
 Every route and SDK entry that needs a permission checks it (`requirePermission`-style, guest-aware like kempo-game's `gate.js`: a guest holds what `system:Guests` holds). Never rely on a page being hidden.
 
-Settings are in `kempo-config.json` (21). Read them with kempo's `getSetting`, not by caching forever: a changed setting takes effect without a restart. A setting is never overwritten by an update.
+Settings are in `kempo-config.json` (22). Read them with kempo's `getSetting`, not by caching forever: a changed setting takes effect without a restart. A setting is never overwritten by an update.
 
 ## Hooks
 
@@ -227,6 +227,15 @@ Built and tested in Part C (`docs/profile-groups.md` is the reference).
 - **Settings**: moderators change name and description; address, visibility and join policy are the owner's. Inviting is the only way to "add" a person. Handing over counts against the new owner's `profile_groups_max_owned`.
 - **Seams to Part B** (`server/utils/profile-groups/friends.js`, all dynamic, all optional): `canContact` with kind `profile-group-invite`, and `listFriends` for "invite a friend". Part B's `listFriends({ userId, status: 'accepted', limit, offset })` must answer a list of cards (a `{ friends }` or `{ people }` wrapper is tolerated).
 - Two events beyond the plan: `profile-groups:updated` and `profile-groups:member_unbanned`.
+
+## What the kempo-search integration decided
+
+Built and tested after the three parts (`docs/integration.md#kempo-search` is the reference).
+
+- **One more type, one more hook, one more setting.** `kempo-config.json` declares the search type `person` (`search_types`), the `search:query` hook (`hooks/search.js`) and `search_hook_per_minute` (120; 0 is unlimited), and suggests kempo-search in `suggestedPeers`. kempo-search is a devDependency only, for the tests. Only `hooks/search.js` mentions it, and loads its `scoreText` when it runs; `server/utils/profiles/search-hook.js` holds the rules and has a written-out `scoreText` for when it cannot be loaded.
+- **One query for both searches.** `findFindable` in `people.js` is what `searchPeople` (the start of a name) and the hook (any part of a name, with a total) both call, so the privacy rules cannot drift apart: discoverable, never the searcher, never a block either way, never a guest, never an email, and **the searcher must be able to open the profile page** (public, or friends-only for a friend; never private; nobody for a searcher without `profile:view`). That last rule was in the plan ("visibility hides search") but not in `searchPeople`; it is now in both.
+- **The friends seam is batched.** `relations.blockedAmong(viewer, ids)` and `friendsAmong(viewer, ids)` ask the friends part (`blockedAmong`, `friendsAmong`, new in `server/sdk/friends.js`) once for a whole scan, and ask `isBlocked` / `areFriends` one at a time of a stand-in that has only those. A friends part that fails hides everyone from search (blocks) or makes nobody a friend.
+- **A visitor who is not signed in** is what kempo-search calls "no user, no permissions" (it does not see guest sessions): the handler gives them what `system:Guests` holds, and no blocks. They share one rate-limit bucket per server process.
 
 ## Testing and quality bar
 

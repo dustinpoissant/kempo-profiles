@@ -78,6 +78,8 @@ Errors (the tuple's error, not `allowed: false`): 400 when `from`, `to` or `kind
 | `unblock({ userId, target })` | `{ blocked: false }`. Fires `friends:unblocked` |
 | `listBlocks({ userId, limit, offset })` | Cards of the people `userId` has blocked, newest first. Plain cards: the blocker is the one who may see them |
 | `isBlocked(a, b)` | `[null, boolean]`: **true if either has blocked the other.** `false` for a guest, nobody, or `a === b` |
+| `blockedAmong(userId, ids)` | `[null, [id]]`: which of `ids` have blocked `userId` or been blocked by them. Many at once, for search, which would otherwise ask `isBlocked` for each person it looks at. Guests and unknown ids are never in it |
+| `friendsAmong(userId, ids)` | `[null, [id]]`: which of `ids` are `userId`'s accepted friends. Like `blockedAmong` |
 | `relationOf({ userId, personId })` | `{ friends, request, blocked, maxFriends }`: `request` is `'sent'`, `'received'` or `null`; `blocked` is whether `userId` blocked `personId`. 404 when `personId` blocked `userId`. What the profile page buttons use |
 | `canContact({ from, to, kind })` | See [canContact](#cancontact) |
 | `onPersonDeleted(personId)` | `{ removed }`: removes every friendship, request, block and daily-count row of an account and the notifications with its name on them, then fires `friends:removed` (`reason: 'deleted'`) for each friend it had. Called by the profiles part's `profiles:deleted` hook; exported from `server/sdk/friends.js` only, not from the root `sdk.js` (every part has one) |

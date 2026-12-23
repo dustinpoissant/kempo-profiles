@@ -9,6 +9,7 @@ import { holds } from './permissions.js';
 import * as relations from './relations.js';
 import { notify } from './hooks.js';
 import { usernameChangeableAt } from './usernames.js';
+import { overLimit, resetLimits } from './limits.js';
 
 /*
   Showing people. Everything else on a site asks for people here: a card is what any screen needs to draw one, and it is always
@@ -193,64 +194,120 @@ export const findByUsername = async (username, { viewer, restricted = false } = 
 };
 
 /*
-  Search. Finds only people who chose to be found (or the site chose for them), by the start of their username or of the name they
-  are shown by, never the person asking and never anyone who has blocked them or they have blocked. Rate limited per person,
-  in memory, so each server process counts its own.
+  Search. Finds only people who chose to be found (or the site chose for them) and whose profile page the searcher may open, by their
+  username or the name they are shown by, never the person asking and never anyone who has blocked them or they have blocked. Two
+  things search through here, and they share every rule: `searchPeople` (the SDK and its HTTP route: the start of a name) and the
+  kempo-search handler (hooks/search.js: any part of a name, with a total). Each has its own per-minute limit, in memory, so each
+  server process counts its own.
 */
-const searches = new Map();
-
-export const resetSearchLimits = () => searches.clear();
+export const resetSearchLimits = resetLimits;
 
 const escapeLike = text => text.replace(/[\\%_]/g, character => `\\${character}`);
+const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
 
-const overLimit = (viewer, perMinute) => {
-  if(!perMinute) return false;
-  const now = Date.now();
-  const recent = (searches.get(viewer) || []).filter(time => now - time < 60000);
-  if(recent.length >= perMinute){
-    searches.set(viewer, recent);
-    return true;
+/* What was typed, as it is searched for: no @, no case, one space between words. */
+export const searchTermOf = text => text.trim().replace(/^@/, '').replace(/\s+/g, ' ').toLowerCase();
+
+/* The most people one search looks through before the ones the searcher may not see are taken out. */
+const SCAN_MAX = 2000;
+
+/*
+  The searcher must be able to open the page, so the people found are the ones a click leads somewhere for: public profiles, and
+  friends-only ones when the searcher is a friend. A private profile is never found, and nobody is found by a searcher who may not
+  view profiles at all (`mayView`, which is whether they hold `profile:view`).
+
+  `viewer` is { id, mayView }: `id` is the person asking, or null for a visitor who is not signed in (nobody has blocked them and
+  nobody is their friend). `match` is 'prefix' (the name starts with the text) or 'contains'. Best first: the whole name, then the
+  start of one, then the start of a word in one, then anywhere in one, which is the order kempo-search scores in; equals sort by
+  username. `limit` and `offset` take a page of the people found; `total` is how many there are in all, and is only worked out when
+  `total: true` (it takes one more query when more than `scan` people matched).
+
+  Resolves { people: [{ id, username, displayName, avatarVersion }], total } where displayName is the name shown (a display name, else
+  the account's name). Never anything else about a person, and never an email: the account table is only asked for its name.
+*/
+export const findFindable = async ({
+  term, match = 'prefix', viewer, discoverableByDefault, defaultVisibility, limit, offset = 0, scan = SCAN_MAX, total: wantTotal = false,
+}) => {
+  if(!viewer.mayView) return { people: [], total: 0 };
+
+  const prefix = `${escapeLike(term)}%`;
+  const contains = `%${escapeLike(term)}%`;
+  const word = `(^|[ _./:-])${escapeRegex(term)}`;
+  const username = sql.raw('p."usernameLower"');
+  const shown = sql.raw('lower(coalesce(p."displayName", u."name"))');
+
+  const matches = (column) => (match === 'contains' ? sql`${column} LIKE ${contains} ESCAPE '\\'` : sql`${column} LIKE ${prefix} ESCAPE '\\'`);
+  const rankOf = column => sql`(CASE WHEN ${column} = ${term} THEN 4 WHEN ${column} LIKE ${prefix} ESCAPE '\\' THEN 3
+    WHEN ${column} ~ ${word} THEN 2 WHEN ${column} LIKE ${contains} ESCAPE '\\' THEN 1 ELSE 0 END)`;
+  const notViewer = viewer.id ? sql`p."id" <> ${viewer.id}` : sql`true`;
+
+  const where = sql`p."kind" = 'user'
+    AND p."usernameLower" IS NOT NULL
+    AND ${notViewer}
+    AND coalesce(p."discoverable", ${discoverableByDefault}) = true
+    AND coalesce(p."visibility", ${defaultVisibility}) IN ('public', 'friends')
+    AND (${matches(username)} OR ${matches(shown)})`;
+
+  const scanned = await db.execute(sql`
+    SELECT p."id", p."username", p."displayName", u."name" AS "accountName", p."avatarVersion",
+      coalesce(p."visibility", ${defaultVisibility}) AS "visibility"
+    FROM "kempoProfile" p
+    LEFT JOIN "user" u ON u."id" = p."id"
+    WHERE ${where}
+    ORDER BY GREATEST(${rankOf(username)}, ${rankOf(shown)}) DESC, p."usernameLower" ASC, p."id" ASC
+    LIMIT ${scan}
+  `);
+
+  const rows = [...scanned];
+  const ids = rows.map(row => row.id);
+  const blocked = viewer.id ? await relations.blockedAmong(viewer.id, ids) : new Set();
+  const friendsOnly = rows.filter(row => row.visibility === 'friends' && !blocked.has(row.id)).map(row => row.id);
+  const friends = viewer.id && friendsOnly.length ? await relations.friendsAmong(viewer.id, friendsOnly) : new Set();
+
+  const allowed = rows.filter(row => !blocked.has(row.id) && (row.visibility === 'public' || friends.has(row.id)));
+
+  let total = allowed.length;
+  if(wantTotal && rows.length >= scan){
+    // More matched than were looked through: the rest are counted as they are, without the blocks and friends-only checks
+    const [{ count }] = [...await db.execute(sql`SELECT count(*)::int AS "count" FROM "kempoProfile" p LEFT JOIN "user" u ON u."id" = p."id" WHERE ${where}`)];
+    total += Math.max(0, Number(count) - rows.length);
   }
-  recent.push(now);
-  searches.set(viewer, recent);
-  return false;
+
+  return {
+    people: allowed.slice(offset, offset + limit).map(row => ({
+      id: row.id,
+      username: row.username,
+      displayName: row.displayName || row.accountName || 'Someone',
+      avatarVersion: row.avatarVersion || 0,
+    })),
+    total,
+  };
 };
 
 export const searchPeople = async ({ query, viewer, restricted = false, limit } = {}) => {
   if(typeof viewer !== 'string' || !viewer) return [{ code: 400, msg: 'Say who is searching' }, null];
   if(typeof query !== 'string') return [{ code: 400, msg: 'A search must be text' }, null];
 
-  const term = query.trim().replace(/^@/, '').toLowerCase();
+  const term = searchTermOf(query);
   if(Array.from(term).length < 2) return [{ code: 400, msg: 'Type at least 2 characters to search' }, null];
   if(Array.from(term).length > 50) return [{ code: 400, msg: 'That search is too long' }, null];
 
   if(!await holds({ id: viewer, restricted }, 'people:search')) return [{ code: 403, msg: 'You cannot search for people' }, null];
 
   const config = await readConfig();
-  if(overLimit(viewer, config.searchPerMinute)) return [{ code: 429, msg: 'You are searching too fast. Wait a moment' }, null];
+  if(overLimit('search', viewer, config.searchPerMinute)) return [{ code: 429, msg: 'You are searching too fast. Wait a moment' }, null];
 
   const wanted = Math.max(1, Math.min(Number.isInteger(limit) && limit > 0 ? limit : config.searchResultsMax, config.searchResultsMax));
-  const pattern = `${escapeLike(term)}%`;
-
-  const found = await db.execute(sql`
-    SELECT p."id" FROM "kempoProfile" p
-    LEFT JOIN "user" u ON u."id" = p."id"
-    WHERE p."kind" = 'user'
-      AND p."usernameLower" IS NOT NULL
-      AND p."id" <> ${viewer}
-      AND coalesce(p."discoverable", ${config.discoverableByDefault}) = true
-      AND (p."usernameLower" LIKE ${pattern} ESCAPE '\\' OR lower(coalesce(p."displayName", u."name")) LIKE ${pattern} ESCAPE '\\')
-    ORDER BY (p."usernameLower" = ${term}) DESC, p."usernameLower" ASC
-    LIMIT ${wanted * 3 + 10}
-  `);
-
-  const ids = [];
-  for(const { id } of found){
-    if(ids.length >= wanted) break;
-    if(await relations.blocked(viewer, id)) continue;
-    ids.push(id);
-  }
-  return getPeople(ids, { viewer, restricted });
+  const { people } = await findFindable({
+    term,
+    match: 'prefix',
+    viewer: { id: viewer, mayView: await holds({ id: viewer, restricted }, 'profile:view') },
+    discoverableByDefault: config.discoverableByDefault,
+    defaultVisibility: config.defaultVisibility,
+    limit: wanted,
+    scan: wanted * 3 + 10,
+  });
+  return getPeople(people.map(person => person.id), { viewer, restricted });
 };
 
 export { safeRow, effective };

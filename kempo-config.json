@@ -2,8 +2,22 @@
   "docs": "https://github.com/dustinpoissant/kempo-profiles#readme",
   "git": "https://github.com/dustinpoissant/kempo-profiles",
   "public-scope": "profile",
+  "suggestedPeers": [
+    {
+      "name": "kempo-search",
+      "reason": "Find people by username or display name from the site's search box and results page"
+    }
+  ],
+  "search_types": [
+    {
+      "name": "person",
+      "title": "People",
+      "description": "People, by username and display name."
+    }
+  ],
   "schema": "./server/db/schema.js",
   "hooks": {
+    "search:query": "./hooks/search.js",
     "guest:merged": "./hooks/guest-merged.js",
     "guest:expired": "./hooks/guest-expired.js",
     "user:deleted": "./hooks/user-deleted.js",
@@ -171,6 +185,12 @@
       "value": "30",
       "type": "number",
       "description": "Searches one person may make a minute. 0 is unlimited"
+    },
+    {
+      "name": "search_hook_per_minute",
+      "value": "120",
+      "type": "number",
+      "description": "Searches for people one person may make a minute through kempo-search (its search box asks as they type, so this is more than search_per_minute). 0 is unlimited"
     },
     {
       "name": "max_friends",

@@ -79,6 +79,19 @@ export const countFriends = async (userId, exec = db) => {
   return row.count;
 };
 
+/* Which of these people are accepted friends of this person (for a search that has many to check). */
+export const friendsAmongIds = async (userId, ids, exec = db) => {
+  if(!ids.length) return [];
+  const rows = await exec.select().from(kempoFriendship).where(and(
+    eq(kempoFriendship.status, 'accepted'),
+    or(
+      and(eq(kempoFriendship.userLow, userId), inArray(kempoFriendship.userHigh, ids)),
+      and(eq(kempoFriendship.userHigh, userId), inArray(kempoFriendship.userLow, ids)),
+    ),
+  ));
+  return rows.map(row => otherOf(row, userId));
+};
+
 /* The other person in each row, newest first. `kind`: accepted friends, requests to this person, or requests this person made. */
 export const listFriendIds = async ({ userId, kind, limit, offset, exec = db }) => {
   const where = kind === 'accepted' ? and(eq(kempoFriendship.status, 'accepted'), involving(userId))
@@ -111,6 +124,16 @@ export const blockedEitherWay = async (a, b, exec = db) => {
     and(eq(kempoBlock.blockerId, b), eq(kempoBlock.blockedId, a)),
   )).limit(1);
   return Boolean(row);
+};
+
+/* Which of these people have blocked this person or been blocked by them (for a search that has many to check). */
+export const blockedAmongIds = async (userId, ids, exec = db) => {
+  if(!ids.length) return [];
+  const rows = await exec.select().from(kempoBlock).where(or(
+    and(eq(kempoBlock.blockerId, userId), inArray(kempoBlock.blockedId, ids)),
+    and(eq(kempoBlock.blockedId, userId), inArray(kempoBlock.blockerId, ids)),
+  ));
+  return rows.map(row => (row.blockerId === userId ? row.blockedId : row.blockerId));
 };
 
 export const insertBlock = async ({ blockerId, blockedId, exec = db }) => {

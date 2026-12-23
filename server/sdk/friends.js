@@ -10,6 +10,6 @@
 */
 export { requestFriend, respondToFriendRequest, cancelFriendRequest, removeFriend } from '../utils/friends/requests.js';
 export { block, unblock } from '../utils/friends/blocks.js';
-export { isBlocked, areFriends, friendCount, listFriends, listBlocks, relationOf } from '../utils/friends/queries.js';
+export { isBlocked, areFriends, blockedAmong, friendsAmong, friendCount, listFriends, listBlocks, relationOf } from '../utils/friends/queries.js';
 export { canContact } from '../utils/friends/contact.js';
 export { onPersonDeleted } from '../utils/friends/cleanup.js';
