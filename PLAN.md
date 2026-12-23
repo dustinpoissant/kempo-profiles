@@ -10,7 +10,7 @@ It is built in three parts, which touch different files so they can be built apa
 
 | Part | What | Owns |
 |---|---|---|
-| **A. Profiles** | username, display name, bio, avatar (+ avatar providers), visibility, the people resolver, guest display names, profile pages, admin screen | `server/utils/profiles/`, `server/sdk/profiles.js`, `server/db/schema/profiles.js`, `server/install/profiles.js`, `server/install/defaults.js`, `hooks/`, `public/api/profiles/`, `public/api/avatars/`, `public/index.page.html`, `public/u/`, `public/components/Profile*.js`, `admin/profiles/`, `docs/profiles.md`, `docs/integration.md`, `tests/helpers/harness.js`, `tests/profiles-*` |
+| **A. Profiles** | username, display name, bio, avatar (+ avatar providers), visibility, the people resolver, guest display names, profile pages, admin screen | `server/utils/profiles/`, `server/sdk/profiles.js`, `server/db/schema/profiles.js`, `server/install/profiles.js`, `server/install/defaults.js`, `hooks/`, `public/sdk.js`, `public/api/{me,people,profiles,avatars,avatar-providers,admin}/`, `public/index.page.html`, `public/u/`, `public/components/Profile*.js` (`ProfileAvatar.js` defines `<k-avatar>`, `ProfileCard.js` defines `<k-profile-card>`), `admin/profiles/`, `admin/nav-profiles.global.html`, `docs/profiles.md`, `docs/integration.md`, `tests/helpers/harness.js`, `tests/profiles-*` |
 | **B. Friends** | friend requests, friends, blocks, `canContact`, notifications | `server/utils/friends/`, `server/sdk/friends.js`, `server/db/schema/friends.js`, `server/install/friends.js`, `public/api/friends/`, `public/api/blocks/`, `public/friends/`, `public/components/Friend*.js`, `docs/friends.md`, `tests/friends-*` |
 | **C. Profile groups** | communities of people with roles, join policies, invitations | `server/utils/profile-groups/`, `server/sdk/profile-groups.js`, `server/db/schema/profile-groups.js`, `server/install/profile-groups.js`, `public/api/profile-groups/`, `public/groups/`, `public/components/ProfileGroup*.js`, `admin/profile-groups/`, `docs/profile-groups.md`, `tests/profile-groups-*` |
 
@@ -68,7 +68,7 @@ Part A (`server/sdk/profiles.js`):
 - `listAvatarProviders()`.
 - Admin (`admin:profiles:edit`): `adminUpdateProfile`, `releaseUsername`.
 
-Part B (`server/sdk/friends.js`): `requestFriend`, `respondToFriendRequest`, `cancelFriendRequest`, `removeFriend`, `listFriends({ userId, status, limit, offset })` (cards), `areFriends(a, b)`, `friendCount`, `block`, `unblock`, `listBlocks`, `isBlocked(a, b)` (true if **either** blocked the other), and:
+Part B (`server/sdk/friends.js`): `requestFriend`, `respondToFriendRequest`, `cancelFriendRequest`, `removeFriend`, `listFriends({ userId, status, limit, offset })` (cards), `areFriends(a, b)`, `friendCount(userId)` (`[null, number]`, read by profiles for `friendCount`), `block`, `unblock`, `listBlocks`, `isBlocked(a, b)` (true if **either** blocked the other), and:
 - `canContact({ from, to, kind })` -> `[null, { allowed: bool, reason?: 'blocked'|'policy'|'guest'|'vetoed' }]`. `kind` is a free string chosen by the caller (`'message'`, `'game'`, `'friend-request'`, `'profile-group-invite'`). Order: guests may be contacted only if the policy is `everyone` and they are not blocked; a block either way denies; then the target's `contactPolicy` (their choice, else `contact_policy_default`): `everyone`, `friends` (must be accepted friends), `nobody`. Then fires the guard hook `profiles:before_contact` (see Hooks) so a site-specific extension can veto.
 
 Part C (`server/sdk/profile-groups.js`): `createProfileGroup`, `getProfileGroup`, `listProfileGroups({ viewer, query, limit, offset })`, `listMyProfileGroups(userId)`, `updateProfileGroup`, `deleteProfileGroup`, `transferProfileGroup`, `joinProfileGroup`, `requestToJoinProfileGroup`, `inviteToProfileGroup`, `respondToProfileGroupInvite`, `respondToProfileGroupRequest`, `removeFromProfileGroup`, `banFromProfileGroup`, `unbanFromProfileGroup`, `setProfileGroupRole`, `leaveProfileGroup`, `listProfileGroupMembers`, `isProfileGroupMember(groupId, userId)`, `getProfileGroupRole(groupId, userId)`. Cards for people come from `getPeople`.
@@ -200,6 +200,19 @@ Documented in `docs/integration.md`, with the exact calls:
 - **Chat rooms from profile groups:** `listProfileGroupMembers` and `isProfileGroupMember` are the seam: a later chat room can say "members of profile group X", and listen to `profile-groups:member_*` events to stay in step.
 - **Mentions:** `findByUsername` resolves `@username`.
 - **Realtime:** nothing here needs it. A later presence feature would use a channel declared by this extension; leave room, build nothing.
+
+## What Part A decided and what Parts B and C may rely on
+
+Built and tested in Part A (`docs/profiles.md` is the reference; this is what the other parts must know).
+
+- **Seam to the friends part.** Profiles never import friends code statically. `server/utils/profiles/relations.js` dynamically imports `server/sdk/friends.js` and calls `isBlocked(a, b)`, `areFriends(a, b)` and `friendCount(userId)` (each `[error, value]`) **if they are exported**, and answers `false, false, null` when they are not. Part B must export those three with exactly those signatures. Tests stand in for it with `useRelations(provider)` (exported by the harness).
+- **Cleaning up after a deleted account.** `hooks/user-deleted.js` (kempo's `user:deleted`) removes the profile and picture, holds the username, then fires `profiles:deleted { personId }`. kempo-config.json can name one file per event, so `hooks/profiles-deleted.js` (declared for it) calls `onPersonDeleted(personId)` from `server/sdk/friends.js` and `server/sdk/profile-groups.js` **if they export it**. Parts B and C: export `onPersonDeleted` and remove your rows for that person there. Do not declare a hook for the event yourselves.
+- **Permission checks for viewers.** `server/utils/profiles/gate.js` (`requireSession`, `requirePermission`, `requireAccount(request, permission?)`, `requireAllowed`) and `permissions.js` (`holds({ id, restricted }, 'short:name')`) are the shared way to ask. Parts B and C should import them rather than copy them.
+- **Search limit.** `search_per_minute` of 0 is unlimited (its description in kempo-config.json now says so).
+- **First-install marker.** `defaults.js` writes the `kempo-profiles:admin:view` permission row last and treats its absence as "first install"; the `system:Users` grants include the friends and profile-groups permissions of `Members`.
+- **Admin nav.** Part A's nav entry uses `group="Profiles"`; Part C's `admin/nav-profile-groups.global.html` should use the same group so the two form one menu.
+- **Locations on the profile page** (for Part B's Add friend / Block buttons): `profile-view-scripts`, `profile-view-actions`, `profile-view-extra`. The contributed element sets `slot="actions"` or `slot="extra"` itself and finds the person with `closest('k-profile-view')` (`.personId`, `.profile`).
+- **Harness API** is documented at the top of `tests/helpers/harness.js`.
 
 ## Testing and quality bar
 

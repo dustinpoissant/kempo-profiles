@@ -5,7 +5,9 @@
   "schema": "./server/db/schema.js",
   "hooks": {
     "guest:merged": "./hooks/guest-merged.js",
-    "guest:expired": "./hooks/guest-expired.js"
+    "guest:expired": "./hooks/guest-expired.js",
+    "user:deleted": "./hooks/user-deleted.js",
+    "profiles:deleted": "./hooks/profiles-deleted.js"
   },
   "permissions": [
     {
@@ -168,7 +170,7 @@
       "name": "search_per_minute",
       "value": "30",
       "type": "number",
-      "description": "Searches one person may make a minute"
+      "description": "Searches one person may make a minute. 0 is unlimited"
     },
     {
       "name": "max_friends",

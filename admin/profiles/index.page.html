@@ -1,0 +1,161 @@
+<!--
+locked: true
+require-permissions: kempo-profiles:admin:view
+-->
+<page title="People - Admin">
+<content>
+  <script type="module" src="/kempo-ui/components/Icon.js"></script>
+  <script type="module" src="/kempo-ui/components/Table.js"></script>
+  <script type="module" src="/kempo-ui/components/Dialog.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcFirstPage.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcPrevPage.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcNextPage.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcLastPage.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcPageSelect.js"></script>
+  <script type="module" src="/kempo-ui/components/controls/TcPageSize.js"></script>
+  <script type="module" src="/admin/extension/kempo-profiles/profiles/components/ProfileEdit.js"></script>
+
+  <div class="p">
+    <h1>People</h1>
+    <p class="tc-muted">
+      Everyone who has a profile on the site: accounts, and guests who chose a display name. A profile is made the first time a person
+      is shown anywhere, so an account that has never been seen is not listed yet. Emails are never shown here.
+    </p>
+
+    <form id="search" class="mb">
+      <label class="d-b mbq" for="query">Search
+        <small class="d-b tc-muted">By username, display name or account name.</small>
+      </label>
+      <input id="query" class="full mb" type="search" autocomplete="off">
+      <button class="primary" type="submit"><k-icon name="search"></k-icon> Search</button>
+    </form>
+
+    <p id="status" class="tc-muted">Loading...</p>
+    <k-table id="profiles" hidden enable-pages page-size="25" placeholder="There are no profiles yet." filtered-placeholder="No profiles match.">
+      <k-profile-edit slot="after"></k-profile-edit>
+    </k-table>
+
+    <k-dialog id="edit" confirm-text="Save changes" cancel-text="Close">
+      <span slot="title">Edit profile</span>
+      <div class="p">
+      <p class="tc-muted" id="who"></p>
+
+      <label class="d-b mbq" for="edit-display-name">Display name
+        <small class="d-b tc-muted">Empty uses the account name.</small>
+      </label>
+      <input id="edit-display-name" class="full mb" type="text">
+
+      <label class="d-b mbq" for="edit-username">Username
+        <small class="d-b tc-muted">A forced change ignores the cooldown. The old username is held so nobody else can take it.</small>
+      </label>
+      <input id="edit-username" class="full mb" type="text" autocomplete="off">
+
+      <div class="d-f mb">
+        <button type="button" id="clear-bio" class="mr mbq">Clear the bio</button>
+        <button type="button" id="clear-avatar" class="mr mbq">Remove the picture</button>
+        <button type="button" id="release" class="danger mbq">Release the username</button>
+      </div>
+      <p class="tc-muted">Releasing a username gives the person a new automatic one and makes the old one free for anyone to take at once.</p>
+      </div>
+    </k-dialog>
+  </div>
+
+  <script type="module">
+    import Toast from '/kempo-ui/components/Toast.js';
+    import { adminListProfiles, adminUpdateProfile, adminReleaseUsername } from '/profile/sdk.js';
+
+    const status = document.getElementById('status');
+    const table = document.getElementById('profiles');
+    const dialog = document.getElementById('edit');
+    const query = document.getElementById('query');
+    const displayName = document.getElementById('edit-display-name');
+    const username = document.getElementById('edit-username');
+    let editing = null;
+
+    const fields = [
+      { name: 'displayName', label: 'Display name', editable: false, calculator: p => p.displayName || p.accountName || '' },
+      { name: 'username', label: 'Username', size: 180, editable: false, calculator: p => p.username || '' },
+      { name: 'accountName', label: 'Account name', editable: false, calculator: p => p.accountName || '' },
+      { name: 'kind', label: 'Kind', size: 90, editable: false },
+      { name: 'visibility', label: 'Visibility', size: 110, editable: false, calculator: p => p.visibility || 'default' },
+      { name: 'hasBio', label: 'Bio', size: 80, editable: false, calculator: p => p.hasBio ? 'Yes' : '' },
+      { name: 'avatarProvider', label: 'Picture', size: 130, editable: false },
+      { name: 'createdAt', label: 'Created', size: 190, editable: false, calculator: p => new Date(p.createdAt).toLocaleString() },
+    ];
+
+    const load = async () => {
+      const [error, data] = await adminListProfiles({ query: query.value.trim(), limit: 500 });
+      if(error){
+        status.textContent = error.code === 403 ? 'You need the admin:view permission to see this.' : error.msg;
+        table.hidden = true;
+        return;
+      }
+      table.setData({ records: data.profiles, fields });
+      table.hidden = !data.profiles.length;
+      status.textContent = data.profiles.length
+        ? (data.total > data.profiles.length ? `Showing the newest ${data.profiles.length} of ${data.total} profiles. Search to narrow them down.` : `${data.total} ${data.total === 1 ? 'profile' : 'profiles'}.`)
+        : (query.value.trim() ? 'No profiles match that search.' : 'There are no profiles yet.');
+    };
+
+    document.getElementById('search').addEventListener('submit', (event) => {
+      event.preventDefault();
+      load();
+    });
+
+    table.addEventListener('profileEdit', ({ detail: { record } }) => {
+      editing = record;
+      document.getElementById('who').textContent = `${record.displayName || record.accountName || 'Guest'}${record.username ? ` (@${record.username})` : ''}`;
+      displayName.value = record.displayName || '';
+      username.value = record.username || '';
+      username.disabled = record.kind === 'guest';
+      document.getElementById('clear-bio').disabled = record.kind === 'guest' || !record.hasBio;
+      document.getElementById('clear-avatar').disabled = record.kind === 'guest' || record.avatarProvider === 'generated';
+      document.getElementById('release').disabled = record.kind === 'guest' || !record.username;
+      dialog.open();
+    });
+
+    dialog.confirmAction = async (event) => {
+      const changes = {};
+      if(displayName.value.trim() !== (editing.displayName || '')) changes.displayName = displayName.value.trim() || null;
+      if(!username.disabled && username.value.trim() !== (editing.username || '')) changes.username = username.value.trim();
+      if(!Object.keys(changes).length) return;
+
+      event.keepDialogOpen = true;
+      const [error] = await adminUpdateProfile(editing.id, changes);
+      if(error) return Toast.error(error.msg);
+      Toast.success('Profile saved');
+      dialog.close();
+      await load();
+    };
+
+    const act = async (button, changes, done) => {
+      button.disabled = true;
+      const [error] = await adminUpdateProfile(editing.id, changes);
+      if(error){
+        button.disabled = false;
+        return Toast.error(error.msg);
+      }
+      Toast.success(done);
+      dialog.close();
+      await load();
+    };
+
+    document.getElementById('clear-bio').addEventListener('click', event => act(event.target, { bio: null }, 'Bio cleared'));
+    document.getElementById('clear-avatar').addEventListener('click', event => act(event.target, { clearAvatar: true }, 'Picture removed'));
+    document.getElementById('release').addEventListener('click', async (event) => {
+      const button = event.target;
+      button.disabled = true;
+      const [error] = await adminReleaseUsername(editing.username);
+      if(error){
+        button.disabled = false;
+        return Toast.error(error.msg);
+      }
+      Toast.success('Username released');
+      dialog.close();
+      await load();
+    });
+
+    await load();
+  </script>
+</content>
+</page>

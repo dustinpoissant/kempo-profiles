@@ -1,0 +1,32 @@
+{
+  "dependencies": [
+    "kempo-profiles"
+  ],
+  "profiles": {
+    "avatarProviders": [
+      {
+        "name": "builder",
+        "label": "Avatar builder",
+        "module": "./builder.js"
+      },
+      {
+        "name": "remote",
+        "label": "Remote picture",
+        "module": "./remote.js"
+      },
+      {
+        "name": "broken",
+        "label": "Always fails",
+        "module": "./broken.js"
+      },
+      {
+        "name": "escape",
+        "label": "Leaves the package",
+        "module": "../escape.js"
+      },
+      {
+        "name": "no module"
+      }
+    ]
+  }
+}
